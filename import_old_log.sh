@@ -31,7 +31,7 @@ init_run_log
 
 # in_run_log <session>: true if the session already has a row in RUN_LOG
 in_run_log() {
-    awk -F'\t' -v s="$1" 'NR>1 { if ($1!="") cur=$1; if (cur==s) { found=1; exit } } END { exit !found }' "$RUN_LOG"
+    awk -F'\t' -v s="$1" 'NR>1 { sub(/ +$/, "", $1); if ($1!="") cur=$1; if (cur==s) { found=1; exit } } END { exit !found }' "$RUN_LOG"
 }
 
 # scan_result <timing_log> <no_candidates 0|1>: "SUCCESS <secs> -" or "FAILURE <secs> <reason>"

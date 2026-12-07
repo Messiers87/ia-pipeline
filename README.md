@@ -16,7 +16,8 @@ lib.sh               shared helpers, config loading/validation, skip rules
 config/<cycle>.conf  everything that changes between runs (paths, node, cuts, limits)
 steps/               the only copy of the step scripts + ubc_AI (PICS library and models)
 runs/<cycle>/        run outputs, not in git:
-                       scan_log.tsv           one row per scan (duration in hours)
+                       scan_log.tsv           one row per scan (duration in hours); columns are
+                                              space-padded, so `cat` shows them aligned
                        driver_<time>.log      full screen output of each run
 ```
 
