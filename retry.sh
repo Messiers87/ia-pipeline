@@ -42,10 +42,8 @@ else
 fi
 
 NOW=$(date '+%Y-%m-%d %H:%M:%S')
-SESSION_COL="$SESSION"
 while IFS= read -r k; do
-    printf "%s\t%s\t%s\t%s\t0.00\tRETRY\tmanual retry by %s\n" "$SESSION_COL" "$k" "$NOW" "$NOW" "$USER" >> "$RUN_LOG"
-    SESSION_COL=""
+    log_row "$SESSION" "$k" "$NOW" "$NOW" 0 RETRY "manual retry by $USER"
     log_info "Marked for retry: $SESSION / $k"
 done < <(printf '%s\n' "${TO_RETRY[@]}" | sort)
 
