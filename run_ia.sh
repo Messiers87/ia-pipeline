@@ -27,8 +27,9 @@ DRIVER_LOG="$RUN_DIR/driver_$(date '+%Y%m%d_%H%M%S').log"
 exec > >(tee -a "$DRIVER_LOG") 2>&1
 
 # ---- Code version (must be a git checkout with at least one commit) ----
-CODE_VERSION="$(git -C "$PIPE_ROOT" describe --always --dirty 2>/dev/null)" \
-    || log_error "$PIPE_ROOT is not a git repository with a commit. Run: git init && git add -A && git commit -m 'initial'"
+# cd instead of "git -C": the cluster's git (1.8.x) has no -C option
+CODE_VERSION="$(cd "$PIPE_ROOT" && git describe --always --dirty 2>&1)" \
+    || log_error "Cannot read the code version of $PIPE_ROOT with git: $CODE_VERSION"
 
 # ---- Preflight: everything the run needs must exist before any session starts ----
 preflight() {
