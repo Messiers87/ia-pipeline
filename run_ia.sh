@@ -124,6 +124,10 @@ worker() {
 
 # ia_pipe.sh started from here runs under this driver's lock
 export IA_DRIVER_RUNNING=1
+
+# Ctrl-C / kill: background workers ignore Ctrl-C (bash does that for "&" jobs in scripts),
+# so end the whole process group: driver, workers, ia_pipe.sh and their ssh sessions.
+trap 'trap - INT TERM; log_warn "Stopped: ending all workers and their ssh sessions."; kill 0' INT TERM
 for node in "${NODES[@]}"; do
     worker "$node" &
 done
