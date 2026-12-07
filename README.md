@@ -39,8 +39,11 @@ cd /lustre_data/spotlight/data/pulsar_ia_pipe_ver1
 - Re-running is safe: done and failed work is skipped (see "Skip rules").
 - Only one driver per config can run at a time (lock in `runs/<cycle>/driver.lock`).
   `ia_pipe.sh` (by hand) and `retry.sh` refuse to run while the driver holds it.
-- Before any session starts, the driver checks every path, the compute node, docker and
+- Before any session starts, the driver checks every path, the compute nodes, docker and
   the PulsarX image, and stops with an error if something is missing.
+- `xtract2fil` (head node) is only needed for sessions that have `.raw.0` but no `.fil` files.
+  If it is not in PATH there, only those sessions fail ("xtract2fil not found"); put it in
+  PATH (in the shell that starts `run_ia.sh`) and `./retry.sh` them.
 
 ## Status files and skip rules
 
