@@ -56,10 +56,9 @@ if [ ${#FIL_FILES[@]} -eq 0 ]; then
     mapfile -t RAW_FILES < <(find "$IA_DIR" -maxdepth 1 -type f -name "*.raw.0" | sort)
     [ ${#RAW_FILES[@]} -eq 0 ] && session_fail "Neither .fil nor .raw.0 files found inside: $IA_DIR/"
 
-    # xtract2fil runs here on the head node, only for sessions without .fil files
-    command -v xtract2fil > /dev/null || session_fail "xtract2fil not found in PATH on $(hostname) (needed to convert .raw.0)"
+    # xtract2fil runs here on the head node (XTRACT2FIL in the config), only for sessions without .fil files
     log_info "Found ${#RAW_FILES[@]} raw.0 file(s). Converting to filterbank (xtract2fil)..."
-    ( cd "$IA_DIR" && xtract2fil ia "$DATA_PATH" ) || session_fail "xtract2fil failed."
+    ( cd "$IA_DIR" && "$XTRACT2FIL" ia "$DATA_PATH" ) || session_fail "xtract2fil failed."
 
     mapfile -t FIL_FILES < <(list_fil "$IA_DIR")
     [ ${#FIL_FILES[@]} -eq 0 ] && session_fail "xtract2fil finished but no .fil file was produced in $IA_DIR"

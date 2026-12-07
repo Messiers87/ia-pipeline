@@ -46,6 +46,7 @@ preflight() {
     [ -x "$STEPS_DIR/pics_classifier_new.sh" ] || log_error "Preflight: not executable: $STEPS_DIR/pics_classifier_new.sh"
     [ -d "$DATA_BASE_DIR" ] || log_error "Preflight: DATA_BASE_DIR not found: $DATA_BASE_DIR"
     [ -w "$COMMON_DIR" ]    || log_error "Preflight: no write permission on $COMMON_DIR (needed for status updates)"
+    [ -x "$XTRACT2FIL" ]    || log_error "Preflight: XTRACT2FIL is not an executable file: $XTRACT2FIL"
     for node in "${NODES[@]}"; do
         ssh -n -T -o BatchMode=yes -o ConnectTimeout=20 "$node" \
             "$(printf '%q ' bash -c 'command -v python3 >/dev/null && command -v docker >/dev/null && docker image inspect "$1" >/dev/null && test -r "$2"' _ "$PULSARX_IMAGE" "$PIPE_ROOT/ia_scan_steps.sh")" \
