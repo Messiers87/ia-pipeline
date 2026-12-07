@@ -11,7 +11,7 @@ log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error()   { echo -e "${RED}[ERROR]${NC} $1" >&2; exit 1; }
 
 REQUIRED_CONFIG_VARS=(
-    SESSION_PREFIX DATA_BASE_DIR COMMON_DIR SESSION_LIST STATUS_FILE COMPUTE_NODE
+    SESSION_PREFIX DATA_BASE_DIR COMMON_DIR SESSION_LIST STATUS_FILE COMPUTE_NODES
     ENV_SCRIPT AA_PATH FOLD_TEMPLATES_DIR PULSARX_IMAGE
     LOW_TH LOW_DM LOW_FREQ HIGH_FREQ SORT_COL ORDER_FLAG
     H_THREADS FREQ_TOL H_LIST
@@ -39,6 +39,8 @@ load_config() {
     done
     awk -v a="$LOW_FREQ" -v b="$HIGH_FREQ" 'BEGIN{exit !(a>0 && a<b)}' \
         || log_error "Config: need 0 < LOW_FREQ ($LOW_FREQ) < HIGH_FREQ ($HIGH_FREQ)."
+    [ -z "$(tr ' ' '\n' <<< "$COMPUTE_NODES" | sed '/^$/d' | sort | uniq -d)" ] \
+        || log_error "Config: COMPUTE_NODES lists a node twice ('$COMPUTE_NODES')."
     RUN_DIR="$PIPE_ROOT/runs/$CONFIG_NAME"
     RUN_LOG="$RUN_DIR/scan_log.tsv"
 }
@@ -51,6 +53,47 @@ scan_name() {
 }
 
 hours() { awk -v s="$1" 'BEGIN{printf "%.2f", s/3600}'; }
+
+# list_fil <IABeamData dir>: the scan filterbanks (one per scan), sorted
+list_fil() { find "$1" -maxdepth 1 -type f -name "*.fil" ! -name "*.down.fil" | sort; }
+
+# init_run_log: create RUN_DIR and the scan_log.tsv header (once)
+init_run_log() {
+    mkdir -p "$RUN_DIR"
+    [ -s "$RUN_LOG" ] || printf "session_dir\tscan_dir\tstart_time\tend_time\tduration_hr\tstatus\treason\n" > "$RUN_LOG"
+}
+
+# log_row <session> <scan> <start> <end> <seconds> <status> <reason>
+# Appends one row to RUN_LOG. Several nodes write at the same time, so: under a lock, and
+# session_dir is written only when it differs from the session of the row above
+# (blank = same session as above). Scan "-" = session-level row.
+log_row() {
+    (
+        flock 7 || exit 1
+        local above col
+        above=$(awk -F'\t' 'NR>1 && $1!="" {s=$1} END {print s}' "$RUN_LOG")
+        col="$1"; [ "$1" = "$above" ] && col=""
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n" "$col" "$2" "$3" "$4" "$(hours "$5")" "$6" "${7//$'\t'/ }" >> "$RUN_LOG"
+    ) 7> "$RUN_LOG.lock" || log_error "Failed to write a row to $RUN_LOG"
+}
+
+# set_fft_ia_true <session> <scan>
+# Sets column 4 (fft_ia) of the matching row of the common STATUS_FILE to True, or appends a row.
+# Same lock file as the other pipelines; temp file + mv = atomic replace.
+set_fft_ia_true() {
+    (
+        flock 9 || exit 1
+        TMP=$(mktemp "$STATUS_FILE.tmp.XXXXXX") || exit 1
+        awk -F'\t' -v OFS='\t' -v s="$1" -v c="$2" '
+            $1==s && $2==c { $4="True"; found=1 }
+            { print }
+            END { if (!found) print s, c, "False", "True", "False", "False" }
+        ' "$STATUS_FILE" > "$TMP" || { rm -f "$TMP"; exit 1; }
+        chmod --reference="$STATUS_FILE" "$TMP"
+        mv "$TMP" "$STATUS_FILE"
+    ) 9> "$STATUS_FILE.lock" || log_error "Failed to set fft_ia=True for $1/$2 in $STATUS_FILE"
+    log_info "Common status: $1 / $2 -> fft_ia=True"
+}
 
 # ------------------------------------------------------------------
 # Skip decisions use BOTH files and they must agree:

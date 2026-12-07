@@ -7,10 +7,11 @@ common `gtac_session_dirs.txt`, writes per-scan `fft_ia` True/False into the com
 ## Layout
 
 ```
-run_ia.sh            driver: loops over sessions        (runs on the head node, inside screen)
-ia_pipe.sh           one session: loops over its scans  (head node)
+run_ia.sh            driver: one worker per compute node (runs on the head node, inside screen)
+ia_pipe.sh           one session on one node: loops over its scans (head node)
 ia_scan_steps.sh     steps 1-9 for one scan             (compute node, called over ssh)
 retry.sh             mark failed sessions/scans for retry (failures are never retried automatically)
+import_old_log.sh    one-off: record sessions done by the old pipeline (see "Migration")
 lib.sh               shared helpers, config loading/validation, skip rules
 config/<cycle>.conf  everything that changes between runs (paths, node, cuts, limits)
 steps/               the only copy of the step scripts + ubc_AI (PICS library and models)
@@ -29,6 +30,11 @@ cd /lustre_data/spotlight/data/pulsar_ia_pipe_ver1
 ./run_ia.sh config/cycle51.conf
 ```
 
+- `COMPUTE_NODES` in the config lists the nodes (space-separated). Each node takes the next
+  session in list order, one session per node at a time. Screen/driver-log lines are
+  prefixed with `[node]`. To add a node: edit the config, restart the driver.
+- The session list is read once at start (duplicates dropped); sessions appended later are
+  picked up by the next run.
 - Re-running is safe: done and failed work is skipped (see "Skip rules").
 - Only one driver per config can run at a time (lock in `runs/<cycle>/driver.lock`).
   `ia_pipe.sh` (by hand) and `retry.sh` refuse to run while the driver holds it.
@@ -62,12 +68,40 @@ Retry failed work by hand (only failed items; done or mismatched ones are refuse
 
 A mismatch means the two files disagree; fix whichever is wrong by hand, then `retry.sh` the session.
 
+## Test run (before using the real common files)
+
+```bash
+mkdir /lustre_data/spotlight/data/ia_test_common
+# put a 1-2 session gtac_session_dirs.txt and a copy of pulsar_search_status_file.txt in it
+cp config/cycle51.conf config/test51.conf     # set COMMON_DIR to the test dir
+./run_ia.sh config/test51.conf                # writes runs/test51/, not runs/cycle51/
+```
+
+## Migration from the old pipeline (once, cycle 51)
+
+Stop the old driver, then:
+
+```bash
+./import_old_log.sh config/cycle51.conf /path/to/script_ver1/IA_cycle51_log.tsv
+```
+
+Per scan of each old session, the result comes from its `pipeline_timing.log`: finished -> SUCCESS
+row + `fft_ia=True`; failed or stopped part way -> FAILURE row (`retry.sh` to redo); no timing
+log -> nothing written, `run_ia.sh` processes it. Old failed sessions without any scan results
+get a session-level FAILURE row with the old reason. Safe to run twice (imported sessions are left alone).
+
 ## New cycle
 
 ```bash
 cp config/cycle51.conf config/cycle52.conf    # edit SESSION_PREFIX (and anything else)
 git add config/cycle52.conf && git commit -m "Add cycle52 config"
 ./run_ia.sh config/cycle52.conf
+```
+
+## One session by hand (only while the driver is not running)
+
+```bash
+./ia_pipe.sh config/cycle51.conf <session_dir> <compute_node>
 ```
 
 ## Debug one scan by hand (on the compute node)
