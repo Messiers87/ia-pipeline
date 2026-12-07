@@ -57,10 +57,16 @@ hours() { awk -v s="$1" 'BEGIN{printf "%.2f", s/3600}'; }
 # list_fil <IABeamData dir>: the scan filterbanks (one per scan), sorted
 list_fil() { find "$1" -maxdepth 1 -type f -name "*.fil" ! -name "*.down.fil" | sort; }
 
+# scan_log.tsv row format: tab-separated, and every column except the last is padded with
+# spaces to a fixed width so that `cat` shows aligned columns. Readers strip the padding
+# (awk: sub(/ +$/, "", field)). A longer value only shifts its own row.
+LOG_FMT='%-25s\t%-31s\t%-19s\t%-19s\t%-11s\t%-7s\t%s\n'
+
 # init_run_log: create RUN_DIR and the scan_log.tsv header (once)
 init_run_log() {
     mkdir -p "$RUN_DIR"
-    [ -s "$RUN_LOG" ] || printf "session_dir\tscan_dir\tstart_time\tend_time\tduration_hr\tstatus\treason\n" > "$RUN_LOG"
+    # shellcheck disable=SC2059
+    [ -s "$RUN_LOG" ] || printf "$LOG_FMT" session_dir scan_dir start_time end_time duration_hr status reason > "$RUN_LOG"
 }
 
 # log_row <session> <scan> <start> <end> <seconds> <status> <reason>
@@ -71,9 +77,10 @@ log_row() {
     (
         flock 7 || exit 1
         local above col
-        above=$(awk -F'\t' 'NR>1 && $1!="" {s=$1} END {print s}' "$RUN_LOG")
+        above=$(awk -F'\t' '{ sub(/ +$/, "", $1) } NR>1 && $1!="" {s=$1} END {print s}' "$RUN_LOG")
         col="$1"; [ "$1" = "$above" ] && col=""
-        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n" "$col" "$2" "$3" "$4" "$(hours "$5")" "$6" "${7//$'\t'/ }" >> "$RUN_LOG"
+        # shellcheck disable=SC2059
+        printf "$LOG_FMT" "$col" "$2" "$3" "$4" "$(hours "$5")" "$6" "${7//$'\t'/ }" >> "$RUN_LOG"
     ) 7> "$RUN_LOG.lock" || log_error "Failed to write a row to $RUN_LOG"
 }
 
@@ -109,7 +116,8 @@ status_table() {
     awk -F'\t' -v s="$1" '
         FNR==NR { if ($1==s && NF==6) c[$2]=$4; next }
         FNR==1  { next }
-        { if ($1!="") cur=$1; if (cur==s) l[$2]=$6 }
+        { sub(/ +$/, "", $1); sub(/ +$/, "", $2); sub(/ +$/, "", $6)   # strip column padding
+          if ($1!="") cur=$1; if (cur==s) l[$2]=$6 }
         END {
             for (k in c) seen[k]=1
             for (k in l) seen[k]=1
