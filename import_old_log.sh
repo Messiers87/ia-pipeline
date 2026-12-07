@@ -10,8 +10,11 @@
 #            survived the cuts) -> SUCCESS row + fft_ia=True
 #   FAILURE  a step failed or the scan stopped part way -> FAILURE row (./retry.sh to redo)
 #   no timing log -> nothing written; run_ia.sh will process that scan
-# An old FAILURE session without any scan results (no data, xtract2fil failed) gets a
-# session-level FAILURE row with the old reason. Sessions already in scan_log.tsv are left alone.
+# The old log has times per session only: the session's start time goes on its first scan
+# row, its end time on its last scan row, "-" in between. Per-scan duration_hr comes from
+# the timing log. An old FAILURE session without any scan results (no data, xtract2fil
+# failed) gets a session-level FAILURE row with the old reason, times and duration.
+# Sessions already in scan_log.tsv are left alone.
 # ==================================================================
 source "$(dirname "$(realpath "$0")")/lib.sh"
 
@@ -49,14 +52,16 @@ scan_result() {
 N_SESSIONS=0; N_SKIP=0; N_OK=0; N_FAIL=0; N_LEFT=0
 
 # Latest row per session of the old log, in first-seen order, colour codes removed
-while IFS=$'\t' read -r S OLD_STATUS OLD_REASON; do
+while IFS=$'\t' read -r S OLD_START OLD_END OLD_SECS OLD_STATUS OLD_REASON; do
     N_SESSIONS=$((N_SESSIONS+1))
     if in_run_log "$S"; then
         log_info "$S: already in $RUN_LOG -> left alone"
         N_SKIP=$((N_SKIP+1)); continue
     fi
 
-    ROWS=0
+    # Judge every scan first: the old log only has the session's start and end time,
+    # which go on the first and the last scan row (scans ran in this sorted order).
+    SCANS=(); RESULTS=()
     IA_DIR="$DATA_BASE_DIR/$S/IABeamData"
     if [ -d "$IA_DIR" ]; then
         while IFS= read -r FIL; do
@@ -68,34 +73,42 @@ while IFS=$'\t' read -r S OLD_STATUS OLD_REASON; do
                 N_LEFT=$((N_LEFT+1)); continue
             fi
             NOCAND=1; ls "$OUT/dm_split_results/"*.csv > /dev/null 2>&1 && NOCAND=0
-            read -r RES SECS REASON < <(scan_result "$OUT/pipeline_timing.log" "$NOCAND")
-            log_row "$S" "$SCAN" - - "$SECS" "$RES" "$REASON"
-            if [ "$RES" = SUCCESS ]; then
-                set_fft_ia_true "$S" "$SCAN"
-                N_OK=$((N_OK+1))
-            else
-                log_warn "$S / $SCAN: $REASON"
-                N_FAIL=$((N_FAIL+1))
-            fi
-            ROWS=$((ROWS+1))
+            SCANS+=("$SCAN")
+            RESULTS+=("$(scan_result "$OUT/pipeline_timing.log" "$NOCAND")")
         done < <(list_fil "$IA_DIR")
     fi
 
-    if [ $ROWS -eq 0 ]; then
+    LAST=$(( ${#SCANS[@]} - 1 ))
+    for i in "${!SCANS[@]}"; do
+        read -r RES SECS REASON <<< "${RESULTS[$i]}"
+        T_START=-; T_END=-
+        [ "$i" -eq 0 ]       && T_START="$OLD_START"
+        [ "$i" -eq "$LAST" ] && T_END="$OLD_END"
+        log_row "$S" "${SCANS[$i]}" "$T_START" "$T_END" "$SECS" "$RES" "$REASON"
+        if [ "$RES" = SUCCESS ]; then
+            set_fft_ia_true "$S" "${SCANS[$i]}"
+            N_OK=$((N_OK+1))
+        else
+            log_warn "$S / ${SCANS[$i]}: $REASON"
+            N_FAIL=$((N_FAIL+1))
+        fi
+    done
+
+    if [ ${#SCANS[@]} -eq 0 ]; then
         if [ "$OLD_STATUS" = FAILURE ]; then
-            log_row "$S" - - - 0 FAILURE "imported: $OLD_REASON"
+            log_row "$S" - "$OLD_START" "$OLD_END" "$OLD_SECS" FAILURE "imported: $OLD_REASON"
             log_warn "$S: session failed in the old pipeline: $OLD_REASON"
         else
             log_warn "$S: old log says $OLD_STATUS but no scan results found -> run_ia.sh will process it"
         fi
     fi
-done < <(awk -F'\t' -v p="$SESSION_PREFIX" '
+done < <(awk -F'\t' -v OFS='\t' -v p="$SESSION_PREFIX" '
     NR>1 && index($1, p)==1 {
         r=$6; gsub(/\033\[[0-9;]*m/, "", r)
-        if (!($1 in st)) order[++n]=$1
-        st[$1]=$5; why[$1]=r
+        if (!($1 in row)) order[++n]=$1
+        row[$1]=$2 OFS $3 OFS $4 OFS $5 OFS r
     }
-    END { for (i=1; i<=n; i++) print order[i] "\t" st[order[i]] "\t" why[order[i]] }' "$OLD_LOG")
+    END { for (i=1; i<=n; i++) print order[i], row[order[i]] }' "$OLD_LOG")
 
 echo "============================================================"
 echo "Old sessions read: $N_SESSIONS (already imported, left alone: $N_SKIP)"
