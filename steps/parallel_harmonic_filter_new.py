@@ -12,7 +12,7 @@ def process_single_dm(args_tuple):
     try:
         df = pd.read_csv(file_path)
         if df.empty:
-            return None
+            return None, 0, 0
 
         # 1. Sort by SNR descending natively
         df = df.sort_values(by='SNR', ascending=False).reset_index(drop=True)
@@ -69,10 +69,10 @@ def process_single_dm(args_tuple):
             with open(os.path.join(debug_dir, os.path.basename(file_path) + ".debug"), 'w') as f:
                 f.write("\n".join(debug_log))
 
-        return f"Processed {os.path.basename(file_path)}: {num_candidates} -> {len(filtered_df)}"
+        return f"Processed {os.path.basename(file_path)}: {num_candidates} -> {len(filtered_df)}", num_candidates, len(filtered_df)
 
     except Exception as e:
-        return f"Error processing {os.path.basename(file_path)}: {e}"
+        return f"Error processing {os.path.basename(file_path)}: {e}", 0, 0
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Parallel vectorized harmonic filtering (Freq + Zeroed Pdot Layout)")
@@ -99,6 +99,12 @@ if __name__ == "__main__":
     with Pool(processes=args.threads) as pool:
         results = pool.map(process_single_dm, pool_args)
 
-    for res in results:
-        if res: 
-            print(res)
+    n_in = n_out = n_err = 0
+    for msg, a, b in results:
+        if msg:
+            print(msg)
+            n_err += msg.startswith("Error")
+        n_in += a
+        n_out += b
+    print(f"SUMMARY {n_in} -> {n_out} candidates in {len(file_list)} DM files"
+          + (f", {n_err} files FAILED (see steps.log)" if n_err else ""))

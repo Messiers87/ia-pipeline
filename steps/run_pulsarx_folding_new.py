@@ -98,10 +98,11 @@ def main():
           f"timeout/fold: {args.timeout} s ---", flush=True)
     if total == 0:
         print("No candidates to fold.", flush=True)
+        print("SUMMARY no candidates to fold", flush=True)
         return
 
-    # ~100 progress lines per scan, and at least one every 10 minutes
-    report_every = max(1, total // 100)
+    # Progress every 10% and at least every 10 minutes ("PROGRESS" lines reach the driver log)
+    report_every = max(1, total // 10)
     t0 = time.time()
     last_print = t0
     done = 0
@@ -119,12 +120,13 @@ def main():
                 elapsed = now - t0
                 rate = done / elapsed if elapsed > 0 else 0.0
                 eta = (total - done) / rate if rate > 0 else 0.0
-                print(f"Folded {done}/{total} ({100 * done / total:.1f}%) | failed {len(failed)} | "
+                print(f"PROGRESS Folded {done}/{total} ({100 * done / total:.0f}%) | failed {len(failed)} | "
                       f"{rate:.2f} cand/s | elapsed {fmt_min(elapsed)} | ETA {fmt_min(eta)}", flush=True)
                 last_print = now
 
     print(f"--- Folding finished: {total - len(failed)}/{total} ok, {len(failed)} failed, "
           f"{fmt_min(time.time() - t0)} ---", flush=True)
+    print(f"SUMMARY {total - len(failed)}/{total} folded, {len(failed)} failed", flush=True)
 
     if failed:
         with open(os.path.join(args.outdir, "failed_candidates.txt"), "w") as f:

@@ -16,6 +16,7 @@ def generate_pdf(input_dir, output_pdf):
         return
 
     # Use PdfPages to create a multi-page PDF
+    n_ok = 0
     with PdfPages(output_pdf) as pdf:
         for f in png_files:
             try:
@@ -30,8 +31,10 @@ def generate_pdf(input_dir, output_pdf):
                 pdf.savefig(fig)
                 plt.close(fig)
                 print(f"Added {os.path.basename(f)} to PDF")
+                n_ok += 1
             except Exception as e:
                 print(f"Could not add {f}: {e}")
+    print(f"SUMMARY {n_ok}/{len(png_files)} positive candidates in {os.path.basename(output_pdf)}")
 
 if __name__ == "__main__":
     import sys

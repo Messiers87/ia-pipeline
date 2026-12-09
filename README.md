@@ -126,7 +126,12 @@ bash ia_scan_steps.sh config/cycle51.conf <path/to/scan.fil> <path/to/output_dir
 | 8 | PICS classification (Python 2) | `steps/pics_classifier_new.sh` + `.py` |
 | 9 | PDF of positive candidates | `steps/convert_to_pdf.py` |
 
-Step 7 prints `Folded N/M (...) | ETA ...` lines; failed folds are listed in
+The driver log shows each step's start, a `done in X min | <counts>` line, and progress
+every 10% for folding (`Folded N/M ... ETA`) and PICS (`Scoring i/total`). The full output of
+every step of a scan is in `<scan>/output/steps.log`; when a step fails, its last lines are
+also shown in the driver log. Step scripts mark lines for the driver log with `PROGRESS ` or
+`SUMMARY ` at the start of the line; everything else stays in `steps.log`.
+Failed folds are listed in
 `pulsarx_folded_profiles/failed_candidates.txt` with PulsarX output in `failed_logs/`.
 Step 8 writes all scores to `pics_classification/pics_scores.csv`.
 

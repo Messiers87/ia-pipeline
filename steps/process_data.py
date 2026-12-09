@@ -21,6 +21,7 @@ def process_binary_data(input_file, output_dir, file_base_name, lower_snr, low_d
         with open(os.path.join(output_dir, "information.txt"), "w") as f:
             f.write("No valid data found in the input directory.")
         print("Warning: Input file is empty. Information note saved.")
+        print("SUMMARY AA produced no candidates")
         return
 
     # Astro-Accelerate native binary layout: 4 floats per row
@@ -40,6 +41,7 @@ def process_binary_data(input_file, output_dir, file_base_name, lower_snr, low_d
 
     # Load using Astro-Accelerate's native column order
     df = pd.DataFrame(all_reshaped_data, columns=['DM', 'Frequency', 'SNR', 'Harmonic'])
+    n_all = len(df)
 
     # Filter rows based on native SNR column >= lower_snr threshold
     df = df[df['SNR'] >= lower_snr].reset_index(drop=True)
@@ -49,6 +51,7 @@ def process_binary_data(input_file, output_dir, file_base_name, lower_snr, low_d
 
     if df.empty:
         print(f"No candidates found matching the SNR threshold of >= {lower_snr}")
+        print(f"SUMMARY {n_all} -> 0 candidates after the cuts")
         return
 
     # --- SORTING ROUTINE ---
@@ -93,6 +96,7 @@ def process_binary_data(input_file, output_dir, file_base_name, lower_snr, low_d
         print(f"Saved {dm_isolated_df.shape[0]} rows to {new_file_path}")
 
     print("Data processing and custom schema reordering complete.")
+    print(f"SUMMARY {n_all} -> {len(df)} candidates after the cuts, in {len(unique_dms)} DM files")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Process and reorder Astro-Accelerate binary results.")

@@ -5,6 +5,8 @@
 #   bash ia_scan_steps.sh <config_file> <fil_file> <scan_out_dir>
 # Exit 0 = scan done (including "no candidates survived the cuts").
 # Per-step timings: <scan_out_dir>/output/pipeline_timing.log
+# Full output of every step: <scan_out_dir>/output/steps.log. Only step start/done lines,
+# "PROGRESS" and "SUMMARY" lines (printed by the step scripts) go to the screen/driver log.
 # ==================================================================
 source "$(dirname "$(realpath "$0")")/lib.sh"
 
@@ -30,26 +32,42 @@ AI_OUT="$OUT/pics_classification"
 POS_DIR="$AI_OUT/positive_candidates"
 PDF_OUTPUT="$AI_OUT/positive_candidates_summary_report.pdf"
 TIMING_LOG="$OUT/pipeline_timing.log"
+STEPS_LOG="$OUT/steps.log"
 WORKING_FILE="$OUT/aa_ia_beam.txt"
 
 mkdir -p "$OUT"
 # Wipe downstream products of any previous run (stale per-DM CSVs / .ar files would be picked up by globs)
 rm -rf "$DM_SPLIT_OUT" "$DM_FILT_OUT" "$DM_SYNC_OUT" "$FOLD_OUT" "$AI_OUT"
 echo "Step,Duration_Seconds,Status" > "$TIMING_LOG"
+: > "$STEPS_LOG"
 
 # AA input file: master template without its last line + this filterbank
 head -n -1 "$AA_PATH/input_files/aa_master.txt" > "$WORKING_FILE"
 printf "file %s\n" "$(realpath "$FIL")" >> "$WORKING_FILE"
 
-# run_step <name> <command...>: time it, record it, stop the scan on failure
+# run_step <name> <command...>: time it, record it, stop the scan on failure.
+# All output goes to STEPS_LOG; the screen gets "PROGRESS" lines live and the
+# step's "SUMMARY" line on the done line. On failure: the last lines of its output.
 run_step() {
     local name="$1"; shift
-    local t0=$SECONDS
-    echo -e "${BLUE}[REMOTE $(hostname)]${NC} $(date '+%H:%M:%S') $name"
-    "$@"
-    local st=$?
+    local t0=$SECONDS st mins summary_file summary first_line
+    summary_file=$(mktemp)
+    echo "  $(date '+%H:%M:%S')  $name"
+    echo "===== $(date '+%Y-%m-%d %H:%M:%S') $name" >> "$STEPS_LOG"
+    first_line=$(( $(wc -l < "$STEPS_LOG") + 1 ))
+    "$@" 2>&1 | tee -a "$STEPS_LOG" | awk -v sf="$summary_file" '
+        /^PROGRESS / { sub(/^PROGRESS /, "              "); print; fflush(); next }
+        /^SUMMARY /  { sub(/^SUMMARY /, ""); print > sf }'
+    st=${PIPESTATUS[0]}
     echo "$name,$((SECONDS - t0)),$st" >> "$TIMING_LOG"
-    [ $st -eq 0 ] || { echo -e "${RED}[REMOTE ERROR]${NC} $name failed (exit $st)"; exit 1; }
+    mins=$(awk -v s=$((SECONDS - t0)) 'BEGIN{printf "%.1f", s/60}')
+    summary=$(cat "$summary_file"); rm -f "$summary_file"
+    if [ $st -ne 0 ]; then
+        echo -e "${RED}[REMOTE ERROR]${NC} $name failed (exit $st) after $mins min on $(hostname). Its last output (full: $STEPS_LOG):"
+        tail -n +"$first_line" "$STEPS_LOG" | tail -n 15 | sed 's/^/      /'
+        exit 1
+    fi
+    echo "  $(date '+%H:%M:%S')  $name done in $mins min${summary:+ | $summary}"
 }
 
 # python3 -u: unbuffered, so progress lines appear live in screen and in the driver log
