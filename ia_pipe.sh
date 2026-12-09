@@ -85,15 +85,15 @@ for FIL in "${FIL_FILES[@]}"; do
     SCAN="$(scan_name "$FIL")"
     SCAN_OUT="$DATA_PATH/Pulsar_IA_PipeData/$SCAN"
 
+    case "${STATE[$SCAN]:-todo}" in
+        done)   log_info "Scan [$COUNT/$TOTAL] $SCAN: already done -> skipping."; continue ;;
+        failed) log_warn "Scan [$COUNT/$TOTAL] $SCAN: failed in an earlier run -> skipping (retry: ./retry.sh $CONFIG_FILE $SESSION $SCAN)"; continue ;;
+        todo)   ;;
+    esac
+
     echo "=========================================================================="
     log_info "Scan [$COUNT/$TOTAL]: $SCAN"
     echo "=========================================================================="
-
-    case "${STATE[$SCAN]:-todo}" in
-        done)   log_info "Already done (fft_ia=True, local SUCCESS) -> skipping."; continue ;;
-        failed) log_warn "Failed in an earlier run -> skipping (retry: ./retry.sh $CONFIG_FILE $SESSION $SCAN)"; continue ;;
-        todo)   ;;
-    esac
 
     START_SEC=$(date +%s); START_STR=$(date '+%Y-%m-%d %H:%M:%S')
 

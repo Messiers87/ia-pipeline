@@ -78,10 +78,11 @@ def main():
 
     if not ar_files:
         print "Warning: No .ar files found inside %s" % args.input_dir
+        print "SUMMARY no folded candidates to score"
         return
 
     total = len(ar_files)
-    report_every = max(1, total // 100)
+    report_every = max(1, total // 10)   # "PROGRESS" every 10% (reaches the driver log)
     t0 = time.time()
     n_failed = 0
     n_pos = 0
@@ -96,7 +97,7 @@ def main():
         if i % report_every == 0 or i == total:
             elapsed = time.time() - t0
             eta = elapsed / i * (total - i)
-            print "Scoring %d/%d (%.1f%%) | positive %d | failed %d | elapsed %.1f min | ETA %.1f min" % (
+            print "PROGRESS Scoring %d/%d (%.0f%%) | positive %d | failed %d | elapsed %.1f min | ETA %.1f min" % (
                 i, total, 100.0 * i / total, n_pos, n_failed, elapsed / 60, eta / 60)
             sys.stdout.flush()
         try:
@@ -132,6 +133,7 @@ def main():
     scores_file.close()
     print "Scores written to %s" % scores_path
     print "--- PICS finished: %d scored, %d positive, %d failed ---" % (total - n_failed, n_pos, n_failed)
+    print "SUMMARY %d scored, %d positive (score >= %.2f), %d failed" % (total - n_failed, n_pos, args.threshold, n_failed)
     if n_failed > args.max_fail_frac * total:
         sys.stderr.write("ERROR: %d/%d scorings failed (> %.2f%% allowed)\n" % (n_failed, total, 100 * args.max_fail_frac))
         sys.exit(1)

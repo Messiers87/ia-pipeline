@@ -26,6 +26,7 @@ def process_harmonics():
     files = glob.glob(os.path.join(args.input_dir, "*.csv"))
     if not files: 
         print("No CSV files found in the specified input directory.")
+        print("SUMMARY no input files")
         return
 
     master_df = pd.concat([pd.read_csv(f).assign(source_file=os.path.basename(f)) for f in files], ignore_index=True)
@@ -100,6 +101,7 @@ def process_harmonics():
     final_df = master_df.drop_duplicates('group_id').drop(columns=cols_to_drop_final, errors='ignore')
     final_df.to_csv(consolidated_path, index=False)
     print(f"Harmonic groups (candidates to fold): {len(final_df)} from {len(master_df)} input candidates")
+    print(f"SUMMARY {len(master_df)} -> {len(final_df)} candidates to fold")
 
     # Save individual split file arrays back to disk with columns in the exact format: SNR, Frequency, Pdot, DM
     for f_name, group in master_df.groupby('source_file'):
